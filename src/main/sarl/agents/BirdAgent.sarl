@@ -1,0 +1,75 @@
+package agents
+
+import io.sarl.api.core.Initialize
+import io.sarl.api.core.Lifecycle
+import io.sarl.api.core.Logging
+import io.sarl.api.core.Schedules
+import mappa.CityMap
+import mappa.Cell
+import mappa.TerrainType
+import java.util.Random
+import java.util.List
+import java.util.ArrayList
+import gui.SmartCityGui
+
+agent BirdAgent {
+	uses Logging, Lifecycle, Schedules
+
+	var myMap : CityMap
+	var currentPos : Cell
+	var rand : Random
+
+	on Initialize {
+		if (occurrence.parameters.size >= 2) {
+			this.myMap = occurrence.parameters.get(0) as CityMap
+			this.currentPos = occurrence.parameters.get(1) as Cell
+
+			// Gestione del Seed
+			if (occurrence.parameters.size >= 3) {
+				val seed = (occurrence.parameters.get(2) as Long).longValue
+				this.rand = new Random(seed)
+			} else {
+				this.rand = new Random()
+			}
+
+			info("Stormo nato. ID: " + this.ID + " Pos: [" + currentPos.x + "," + currentPos.y + "]")
+			
+			executeMove
+		}
+	}
+
+	def executeMove() : void {
+		if (currentPos !== null) {
+			currentPos.setTemporaryBlocked(false)
+		}
+
+		val neighbors = myMap.getNeighbors(currentPos)
+		val validNeighbors = filterValidMoves(neighbors)
+
+		if (!validNeighbors.isEmpty) {
+			val nextStep = validNeighbors.get(rand.nextInt(validNeighbors.size))
+			this.currentPos = nextStep
+			this.currentPos.setTemporaryBlocked(true)
+
+			
+			SmartCityGui.updateBird("" + this.ID, this.currentPos.x, this.currentPos.y)
+
+			info("Spostamento -> [" + currentPos.x + "," + currentPos.y + "]")
+		}
+
+		
+		in(1500) [
+			executeMove
+		]
+	}
+
+	def filterValidMoves(neighbors : List<Cell>) : List<Cell> {
+		val list = new ArrayList<Cell>()
+		for (n : neighbors) {
+			if (n.type != TerrainType.OSTACOLO) {
+				list.add(n)
+			}
+		}
+		return list
+	}
+}

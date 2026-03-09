@@ -1,0 +1,252 @@
+package agents
+
+import io.sarl.api.core.Initialize
+import io.sarl.api.core.Logging
+import java.nio.file.Files
+import java.nio.file.Paths
+import java.nio.charset.StandardCharsets
+import java.io.File
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.util.HashMap
+import java.util.LinkedList
+import events.StartMission
+import events.MissionCompleted
+import mappa.CityMap
+import mappa.Cell
+import mappa.TerrainType
+import io.sarl.api.core.DefaultContextInteractions
+import java.util.Random
+import java.util.List
+import java.util.ArrayList
+
+class DroneInfo {
+	public var name : String
+	public var startX : int
+	public var startY : int
+
+	new(name : String, startX : int, startY : int) {
+		this.name = name
+		this.startX = startX
+		this.startY = startY
+	}
+}
+
+class PackageInfo {
+	public var name : String
+	public var startX : int
+	public var startY : int
+	public var destX : int
+	public var destY : int
+	public var isEthical : boolean
+
+	new(name : String, startX : int, startY : int, destX : int, destY : int, isEthical : boolean) {
+		this.name = name
+		this.startX = startX
+		this.startY = startY
+		this.destX = destX
+		this.destY = destY
+		this.isEthical = isEthical
+	}
+}
+
+agent CoordinatorAgent {
+	uses Logging, DefaultContextInteractions
+
+	var myMap : CityMap
+	var missionQueues : HashMap<String, LinkedList<StartMission>> = new HashMap()
+
+	var dronesList : ArrayList<DroneInfo> = new ArrayList()
+	var packagesList : ArrayList<PackageInfo> = new ArrayList()
+
+	on Initialize {
+		this.myMap = occurrence.parameters.get(0) as CityMap
+		info("Avvio CoordinatorAgent con Logistica Multi-Step (File Esterni)...")
+
+		initFleetAndCargo()
+		testJSHOP2()
+	}
+
+	def initFleetAndCargo() {
+		// --- LA TUA FLOTTA DI DRONI ---
+		dronesList.add(new DroneInfo("Alpha", 10, 0))
+		dronesList.add(new DroneInfo("Drone", 0, 0))
+
+		// --- PACCHI EMERGENZA ---
+		packagesList.add(new PackageInfo("kit_emergenza_0", 0, 20, 0, 30, false))
+		packagesList.add(new PackageInfo("kit_emergenza_1", 10, 10, 40, 10, false))
+		packagesList.add(new PackageInfo("kit_emergenza_2", 20, 20, 30, 30, false))
+
+		// --- PACCHI STANDARD ---
+		packagesList.add(new PackageInfo("pacco_standard_1", 5, 5, 15, 20, true))
+		packagesList.add(new PackageInfo("pacco_standard_2", 2, 2, 10, 15, true))
+	}
+
+	def generateProblemText() : String {
+		val sb = new StringBuilder()
+		sb.append("(defproblem problem1 drone_domain\n")
+		sb.append("    (\n")
+
+		for (drone : dronesList) {
+			sb.append("        (available ").append(drone.name).append(") ")
+			// Aggiunto .0 a carico e coordinate per stabilità matematica su JSHOP2
+			sb.append("(at ").append(drone.name).append(" ").append(drone.startX).append(".0 ").append(drone.startY).
+				append(".0) ")
+			sb.append("(load ").append(drone.name).append(" 0.0)\n")
+		}
+
+		for (pacco : packagesList) {
+			sb.append("        (pacco_at ").append(pacco.name).append(" ").append(pacco.startX).append(".0 ").append(
+				pacco.startY).append(".0)\n")
+		}
+
+		sb.append("    )\n")
+		sb.append("    (:unordered\n")
+
+		for (pacco : packagesList) {
+			// Rimosso l'etichetta (:immediate) per far funzionare lo smistamento multiplo
+			sb.append("        (assign_mission ").append(pacco.name).append(" ").append(pacco.destX).append(".0 ").
+				append(pacco.destY).append(".0 ").append(pacco.isEthical).append(")\n")
+		}
+
+		sb.append("    )\n")
+		sb.append(")\n")
+
+		return sb.toString()
+	}
+
+	def testJSHOP2() {
+		val envDir = new File("src/main/resources/jshop")
+
+		// 1. IL PROBLEMA GENERATO DINAMICAMENTE
+		val problemText = generateProblemText()
+
+		try {
+			// Ora scriviamo SOLO il file del problema! Gli altri esistono già.
+			Files.write(Paths.get(envDir.getAbsolutePath(), "drone_problem"),
+				problemText.getBytes(StandardCharsets.UTF_8))
+
+			val cp = ".;../../../../JSHOP2.jar;../../../../antlr.jar"
+
+			// Compila il dominio (dal file statico)
+			val out1 = eseguiComando(#["java", "-cp", cp, "JSHOP2.InternalDomain", "drone_domain"], envDir)
+			if(out1.contains("ERRORE")) error("Errore Dominio:\n" + out1)
+
+			// Compila il problema (dal file appena scritto)
+			val out2 = eseguiComando(#["java", "-cp", cp, "JSHOP2.InternalDomain", "-r1", "drone_problem"], envDir)
+			if (out2.contains("ERRORE")) {
+				error("Errore Problema:\n" + out2);
+				return
+			}
+
+			// Compila i .java generati e i file statici (Runner.java, Math_Distance.java)
+			val out3 = eseguiComando(
+				#["javac", "-cp", cp, "drone_domain.java", "problem1.java", "Runner.java", "Math_Distance.java"],
+				envDir)
+			if (out3.contains("ERRORE")) {
+				error("Errore Compilazione javac:\n" + out3);
+				return
+			}
+
+			// Esegui il pianificatore
+			val planOutput = eseguiComando(#["java", "-cp", cp, "Runner"], envDir)
+
+			if (planOutput.contains("ERRORE")) {
+				error("Errore Esecuzione JSHOP2:\n" + planOutput);
+				return
+			}
+
+			info("\n\n>>> PIANO ESTRATTO DA JSHOP2 <<<\n" + planOutput + "\n>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>\n")
+
+			parseAndDispatchPlans(planOutput)
+
+		} catch (e : Exception) {
+			error("Errore critico: " + e.message)
+		}
+	}
+
+	def parseAndDispatchPlans(planOutput : String) {
+		val lines = planOutput.split("\n")
+
+		for (line : lines) {
+			val trimLine = line.trim()
+
+			if (trimLine.startsWith("(!vola")) {
+				val cleanLine = trimLine.replace("(!vola ", "").replace(")", "")
+				val parts = cleanLine.split(" ")
+
+				val droneName = parts.get(0).toFirstUpper
+				val destX = Double.parseDouble(parts.get(1)).intValue
+				val destY = Double.parseDouble(parts.get(2)).intValue
+				val isEthical = Boolean.parseBoolean(parts.get(3))
+
+				val targetCell = new Cell(destX, destY, TerrainType.STRADA)
+				val mission = new StartMission(droneName, targetCell, isEthical)
+
+				if (!missionQueues.containsKey(droneName)) {
+					missionQueues.put(droneName, new LinkedList<StartMission>())
+				}
+				missionQueues.get(droneName).add(mission)
+			} else if (trimLine.startsWith("(!pickup") || trimLine.startsWith("(!drop")) {
+				info("    LOGISTICA HTN -> " + trimLine)
+			}
+		}
+
+		info("Smistamento completato. Avvio dei droni verso i magazzini...")
+		startFirstMissions()
+	}
+
+	def startFirstMissions() {
+		for (droneName : missionQueues.keySet()) {
+			val queue = missionQueues.get(droneName)
+			if (!queue.isEmpty) {
+				val firstMission = queue.poll()
+				info(
+					"COORDINATORE: Invio ordine di volo a " + droneName + " verso " + firstMission.destination.x + "," +
+					firstMission.destination.y)
+				val endDrone = myMap.getCell(firstMission.destination.x, firstMission.destination.y)
+				// FIX: Usa il flag della missione estratta
+				emit(new StartMission(droneName, endDrone, firstMission.isEthicalMission))
+			}
+		}
+	}
+
+	on MissionCompleted {
+		val droneName = occurrence.droneName
+
+		if (missionQueues.containsKey(droneName)) {
+			val queue = missionQueues.get(droneName)
+			if (!queue.isEmpty) {
+				val nextMission = queue.poll()
+				info("COORDINATORE: Tappa completata da " + droneName + ". Invio coordinate successive: " +
+						nextMission.destination.x + "," + nextMission.destination.y)
+				val endDrone = myMap.getCell(nextMission.destination.x, nextMission.destination.y)
+				// FIX: Usa il flag della missione estratta
+				emit(new StartMission(droneName, endDrone, nextMission.isEthicalMission))
+			} else {
+				info("COORDINATORE: " + droneName + " ha completato tutte le consegne! Rientro in attesa.")
+			}
+		}
+	}
+
+	def eseguiComando(comando : String[], workingDir : File) : String {
+		val process = Runtime.getRuntime().exec(comando, null, workingDir)
+
+		val reader = new BufferedReader(new InputStreamReader(process.inputStream))
+		val errorReader = new BufferedReader(new InputStreamReader(process.errorStream))
+
+		var line : String = ""
+		val output = new StringBuilder()
+
+		while ((line = reader.readLine()) !== null) {
+			output.append(line).append("\n")
+		}
+
+		while ((line = errorReader.readLine()) !== null) {
+			output.append("ERRORE: ").append(line).append("\n")
+		}
+
+		process.waitFor()
+		return output.toString()
+	}
+}

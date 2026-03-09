@@ -1,0 +1,38 @@
+(defdomain drone_domain (
+    (:operator (!vola ?drone ?x ?y ?ethic)
+        ((at ?drone ?oldx ?oldy))
+        ((at ?drone ?oldx ?oldy))
+        ((at ?drone ?x ?y))
+    )
+    (:operator (!pickup ?drone ?pacco)
+        ((at ?drone ?x ?y) (pacco_at ?pacco ?x ?y) (load ?drone ?c))
+        ((pacco_at ?pacco ?x ?y) (load ?drone ?c))
+        ((in_drone ?pacco ?drone) (load ?drone (call + ?c 1)))
+    )
+    (:operator (!drop ?drone ?pacco)
+        ((at ?drone ?x ?y) (in_drone ?pacco ?drone))
+        ((in_drone ?pacco ?drone))
+        ((consegnato ?pacco))
+    )
+
+    (:method (assign_mission ?pacco ?dest_x ?dest_y ?ethic)
+        assegnazione_logistica
+        (:sort-by ?costo <
+            (and
+                (available ?drone)
+                (at ?drone ?dx ?dy)
+                (load ?drone ?c)
+                (pacco_at ?pacco ?px ?py)
+                (assign ?dist1 (call Math_Distance ?dx ?dy ?px ?py))
+                (assign ?dist2 (call Math_Distance ?px ?py ?dest_x ?dest_y))
+                (assign ?costo (call + (call * ?c 1000) (call + ?dist1 ?dist2)))
+            )
+        )
+        (
+            (!vola ?drone ?px ?py ?ethic)
+            (!pickup ?drone ?pacco)
+            (!vola ?drone ?dest_x ?dest_y ?ethic)
+            (!drop ?drone ?pacco)
+        )
+    )
+))

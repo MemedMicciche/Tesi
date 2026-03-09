@@ -1,0 +1,93 @@
+package skills
+
+import java.util.List
+import java.util.ArrayList
+import java.util.Collections
+import java.util.Comparator
+import java.util.PriorityQueue
+import java.util.HashMap
+import java.util.HashSet
+import mappa.Cell
+import mappa.CityMap
+
+// Interfaccia
+capacity PathFinding {
+	def computePath(start : Cell, target : Cell, map : CityMap, isEthical : boolean) : List<Cell>
+}
+
+// Implementazione Algoritmo A*
+skill AStarNavigation implements PathFinding {
+
+	
+	private static class Node {
+		public val cell : Cell
+		public val fScore : Double
+
+		new(c : Cell, f : Double) {
+			this.cell = c;
+			this.fScore = f
+		}
+	}
+
+	def computePath(start : Cell, target : Cell, map : CityMap, isEthical : boolean) : List<Cell> {
+		
+		val openSet = new PriorityQueue<Node>(Comparator.comparingDouble([n|n.fScore]))
+		val gScore = new HashMap<Cell, Double>()
+		val cameFrom = new HashMap<Cell, Cell>()
+
+		gScore.put(start, 0.0)
+		openSet.add(new Node(start, heuristic(start, target)))
+
+		val visited = new HashSet<Cell>()
+
+		while (!openSet.isEmpty()) {
+			val currentWrapper = openSet.poll()
+			val current = currentWrapper.cell
+
+			if (current.equals(target)) {
+				return reconstructPath(cameFrom, current)
+			}
+
+			visited.add(current)
+
+			
+            val neighbors = map.getNeighbors(current)
+
+            for (neighbor : neighbors) {
+                if (!visited.contains(neighbor)) {
+					
+					val cost = neighbor.getMovementCost(isEthical)
+                    
+                    if (!Double.isInfinite(cost)) {
+						val dist = if (current.x != neighbor.x && current.y != neighbor.y) 1.414 else 1.0
+						val tentativeG = gScore.getOrDefault(current, Double.MAX_VALUE) + (cost * dist)
+
+						if (tentativeG < gScore.getOrDefault(neighbor, Double.MAX_VALUE)) {
+							cameFrom.put(neighbor, current)
+							gScore.put(neighbor, tentativeG)
+							val f = tentativeG + heuristic(neighbor, target)
+							openSet.add(new Node(neighbor, f))
+						}
+					}
+				}
+			}
+		}
+		return new ArrayList<Cell>() 	
+	}
+
+	def private heuristic(a : Cell, b : Cell) : double {
+		return Math.sqrt(Math.pow(a.x - b.x, 2) + Math.pow(a.y - b.y, 2))
+	}
+
+	def private reconstructPath(cameFrom : HashMap<Cell, Cell>, currentIn : Cell) : List<Cell> {
+        var current = currentIn
+        val path = new ArrayList<Cell>()
+        path.add(current)
+        while (cameFrom.containsKey(current)) {
+			current = cameFrom.get(current)
+			path.add(current)
+		}
+		Collections.reverse(path)
+		return path
+	}
+}

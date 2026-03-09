@@ -1,0 +1,26 @@
+(defdomain drone_domain (
+
+    (:operator (!dispatch ?drone ?nome_missione ?dest_x ?dest_y ?is_ethical)
+        ((at ?drone ?dx ?dy) (load ?drone ?carico)) 
+        ((at ?drone ?dx ?dy) (load ?drone ?carico)) 
+        ((at ?drone ?dest_x ?dest_y) (load ?drone (call + ?carico 1))) 
+    )
+
+    (:method (assign_mission ?nome_missione ?dest_x ?dest_y ?is_ethical)
+        assegnazione_bilanciata
+        (:sort-by ?costo <  
+            (and
+                (available ?drone)
+                (at ?drone ?dx ?dy)
+                (load ?drone ?carico)
+                
+                ; FINTA DISTANZA PER IL TEST (poi useremo Math_Distance)
+                (assign ?dist 10)
+                
+                ; Costo = (Carico * 1000) + Distanza
+                (assign ?costo (call + (call * ?carico 1000) ?dist))
+            )
+        )
+        ((!dispatch ?drone ?nome_missione ?dest_x ?dest_y ?is_ethical))
+    )
+))

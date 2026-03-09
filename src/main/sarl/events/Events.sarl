@@ -1,0 +1,25 @@
+package events
+
+import mappa.Cell
+import java.util.UUID
+
+// Evento che ordina al drone di partire verso una destinazione
+event StartMission {
+	val droneName : String
+	val destination : Cell
+	val isEthicalMission : boolean 
+
+	new(name : String, dest : Cell, ethical : boolean) {
+		this.droneName = name
+		this.destination = dest
+		this.isEthicalMission = ethical
+	}
+}
+
+event MissionCompleted {
+	val droneName : String
+
+	new(name : String) {
+		this.droneName = name
+	}
+}

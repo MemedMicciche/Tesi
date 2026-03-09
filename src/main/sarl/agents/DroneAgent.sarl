@@ -1,0 +1,119 @@
+package agents
+
+import events.StartMission
+import events.MissionCompleted
+import skills.AStarNavigation
+import skills.PathFinding
+
+import io.sarl.api.core.Initialize
+import io.sarl.api.core.Logging
+import io.sarl.api.core.Lifecycle
+import io.sarl.api.core.DefaultContextInteractions
+import mappa.CityMap
+import mappa.Cell
+
+import java.util.List
+import gui.SmartCityGui
+
+agent DroneAgent {
+	uses Logging, Lifecycle, DefaultContextInteractions, PathFinding
+
+	var name : String
+	var myMap : CityMap
+	var currentPos : Cell
+
+	on Initialize {
+		
+		if (occurrence.parameters.size >= 3) {
+			this.myMap = occurrence.parameters.get(0) as CityMap
+			this.currentPos = occurrence.parameters.get(1) as Cell
+			this.name = occurrence.parameters.get(2) as String
+		}
+		setSkill(new AStarNavigation)
+
+		info("Drone " + this.name + " pronto a [" + currentPos.x + "," + currentPos.y + "]")
+	}
+
+	on StartMission {
+		if(occurrence.droneName != this.name) return
+		val dest = occurrence.destination
+		val ethical = occurrence.isEthicalMission
+		val typeStr = if(ethical) "Standard (Etica)" else "EMERGENZA (Non Etica)"
+		info("Nuova missione " + typeStr + " -> Destinazione: [" + dest.x + "," + dest.y + "]")
+		
+		moveSafelyTo(dest, ethical)
+
+		info("Missione Completata. In attesa di nuovi ordini.")
+		emit(new MissionCompleted(this.name))
+	}
+
+	// Questo metodo prova a raggiungere la meta. Se incontra un blocco, ricalcola e riprova.
+	def moveSafelyTo(target : Cell, ethical : boolean) {
+		var arrived = false
+
+		while (!arrived) {
+			// Passa il parametro della missione ad A*
+			val path = computePath(currentPos, target, myMap, ethical)
+
+			if (path.isEmpty) {
+				error("ERRORE CRITICO: Non esiste un percorso per la destinazione!")
+				return
+			}
+
+			val success = animateMovement(path, target)
+
+			if (success) {
+				arrived = true
+			} else {
+				info("!!! OSTACOLO RILEVATO !!! Ricalcolo percorso...")
+			}
+		}
+	}
+
+	def animateMovement(path : List<Cell>, finalDest : Cell) : boolean {
+		info("Avvio movimento su percorso di " + path.size + " celle.")
+		var stepNum = 1
+
+		for (step : path) {
+			
+			if (step.x == currentPos.x && step.y == currentPos.y) {
+				continue
+			}
+
+			
+			val targetCell = myMap.getCell(step.x, step.y)
+
+			
+			if (targetCell.isTemporaryBlocked) {
+				error("⚠ OSTACOLO RILEVATO in [" + step.x + "," + step.y + "] prima del movimento!")
+				return false 	
+			}
+
+			// Simulazione tempo di volo
+			Thread.sleep(1000)
+
+			//possibile risoluzione con un evento 
+			if (targetCell.isTemporaryBlocked) {
+				error("🛑 FRENATA D'EMERGENZA! Un ostacolo ha occupato [" + step.x + "," + step.y +
+					"] all'ultimo secondo!")
+				
+				return false
+			}
+
+			// Se entrambi i controlli passano, il movimento è sicuro
+			this.currentPos = targetCell
+			SmartCityGui.updateDrone(this.name, this.currentPos.x, this.currentPos.y)
+			
+			// Log e Statistiche
+			var marker = ""
+			if(targetCell.type.id == 2) marker = " [PRIVACY]"
+			info(this.name + " -> Pos: [" + step.x + ", " + step.y + "]" + marker)
+			
+
+			stepNum++
+		}
+
+		
+		return true
+	}
+}

@@ -1,0 +1,12 @@
+(defproblem problem1 drone_domain
+    (
+        (available Alpha) (at Alpha 10 0) (load Alpha 0)
+        (available Drone) (at Drone 0 0)  (load Drone 0)
+        (pacco_at kit_emergenza_1 10 10)
+        (pacco_at kit_emergenza_2 20 20)
+    )
+    (:unordered
+        (:immediate assign_mission kit_emergenza_1 40 10 false)
+        (:immediate assign_mission kit_emergenza_2 30 30 false)
+    )
+)

@@ -1,0 +1,73 @@
+package agents
+
+import io.sarl.api.core.Initialize
+import io.sarl.api.core.Lifecycle
+import io.sarl.api.core.DefaultContextInteractions
+import io.sarl.api.core.Logging
+import mappa.CityMap
+import events.StartMission
+import java.util.Random
+import javafx.application.Application
+import gui.SmartCityGui
+
+agent BootAgent {
+	uses Lifecycle, DefaultContextInteractions, Logging
+
+	// Salvataggio chiavi
+	val USE_MANUAL_KEY = false
+	val MANUAL_KEY = 1770387278294L
+
+	on Initialize {
+		
+		var experimentKey : long
+
+		if (USE_MANUAL_KEY) {
+			experimentKey = MANUAL_KEY
+			info(">>> MODALITÀ REPLICA ATTIVA. Uso chiave fissa: " + experimentKey)
+		} else {
+			experimentKey = System.currentTimeMillis()
+			info(">>> NUOVO ESPERIMENTO. Chiave generata: " + experimentKey)
+			info(">>> (Salva questo numero per ripetere l'esperimento!) <<<")
+		}
+
+		val mapFile = "src/main/resources/map_open_city.csv"
+		val city = new CityMap(mapFile)
+
+		SmartCityGui.setMap(city)
+		new Thread [
+			Application.launch(typeof(SmartCityGui))
+		].start()
+
+		// Configurazione Agenti
+		val startDrone = city.getCell(0, 0)
+		val startDrone1 = city.getCell(10, 0)
+		val endDrone = city.getCell(20, 10)
+		val endDrone1 = city.getCell(40, 10)
+		
+		val birds1 = city.getCell(10, 1)
+		val birds2 = city.getCell(10, 2)
+		val birds3 = city.getCell(10, 4) 
+		val birds4 = city.getCell(11, 5) 
+		val birds5 = city.getCell(12, 7) 
+		val birds6 = city.getCell(13, 6) 
+
+		//Spawn
+		spawn(DroneAgent, city, startDrone,"Drone")
+
+		spawn(DroneAgent, city, startDrone1,"Alpha")
+		spawn(BirdAgent, city, birds1, experimentKey + 1)
+		spawn(BirdAgent, city, birds2, experimentKey + 2)
+		spawn(BirdAgent, city, birds3, experimentKey + 3)
+		spawn(BirdAgent, city, birds4, experimentKey + 4)
+		spawn(BirdAgent, city, birds5, experimentKey + 5)
+		spawn(BirdAgent, city, birds6, experimentKey + 6)
+		
+		Thread.sleep(1000)
+		//emit(new StartMission("Drone", endDrone,true))
+		//emit(new StartMission("Alpha", endDrone1,false))
+			 
+	    spawn(CoordinatorAgent, city);
+
+		killMe
+	}
+}

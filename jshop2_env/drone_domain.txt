@@ -1,0 +1,13 @@
+6
+at
+pacco_at
+load
+in_drone
+consegnato
+available
+1
+assign_mission
+3
+!vola
+!pickup
+!drop

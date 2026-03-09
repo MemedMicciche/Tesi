@@ -1,0 +1,18 @@
+(defproblem problem1 drone_domain
+    (
+        (available Alpha) (at Alpha 10.0 0.0) (load Alpha 0.0)
+        (available Drone) (at Drone 0.0 0.0) (load Drone 0.0)
+        (pacco_at kit_emergenza_0 0.0 20.0)
+        (pacco_at kit_emergenza_1 10.0 10.0)
+        (pacco_at kit_emergenza_2 20.0 20.0)
+        (pacco_at pacco_standard_1 5.0 5.0)
+        (pacco_at pacco_standard_2 2.0 2.0)
+    )
+    (:unordered
+        (assign_mission kit_emergenza_0 0.0 30.0 false)
+        (assign_mission kit_emergenza_1 40.0 10.0 false)
+        (assign_mission kit_emergenza_2 30.0 30.0 false)
+        (assign_mission pacco_standard_1 15.0 20.0 true)
+        (assign_mission pacco_standard_2 10.0 15.0 true)
+    )
+)
